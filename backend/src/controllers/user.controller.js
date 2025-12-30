@@ -137,3 +137,64 @@ exports.listUsers = async (req, res) => {
     });
   }
 };
+exports.updateUser = async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const { role, is_active } = req.body;
+    const requester = req.user;
+
+    // Get target user
+    const userResult = await pool.query(
+      `SELECT id, tenant_id, role FROM users WHERE id = $1`,
+      [userId]
+    );
+
+    if (userResult.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'User not found'
+      });
+    }
+
+    const targetUser = userResult.rows[0];
+
+    // Tenant admin rules
+    if (requester.role === 'tenant_admin') {
+      if (targetUser.tenant_id !== requester.tenantId) {
+        return res.status(403).json({
+          success: false,
+          message: 'Unauthorized'
+        });
+      }
+
+      if (targetUser.role === 'super_admin') {
+        return res.status(403).json({
+          success: false,
+          message: 'Cannot modify super admin'
+        });
+      }
+    }
+
+    // Update user
+    await pool.query(
+      `UPDATE users
+       SET role = COALESCE($1, role),
+           is_active = COALESCE($2, is_active),
+           updated_at = NOW()
+       WHERE id = $3`,
+      [role, is_active, userId]
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: 'User updated successfully'
+    });
+
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error'
+    });
+  }
+};
