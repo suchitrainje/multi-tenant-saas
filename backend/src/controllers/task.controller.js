@@ -249,3 +249,98 @@ exports.updateTaskStatus = async (req, res) => {
     });
   }
 };
+exports.updateTask = async (req, res) => {
+  try {
+    const { taskId } = req.params;
+    const { title, description, priority, assignedTo, dueDate, status } = req.body;
+    const requester = req.user;
+
+    const taskResult = await pool.query(
+      `
+      SELECT t.id, t.assigned_to, t.project_id,
+             p.tenant_id, p.created_by
+      FROM tasks t
+      JOIN projects p ON t.project_id = p.id
+      WHERE t.id = $1
+      `,
+      [taskId]
+    );
+
+    if (taskResult.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'Task not found'
+      });
+    }
+
+    const task = taskResult.rows[0];
+
+    if (task.tenant_id !== requester.tenantId) {
+      return res.status(403).json({
+        success: false,
+        message: 'Unauthorized'
+      });
+    }
+
+    if (
+      requester.role !== 'tenant_admin' &&
+      requester.userId !== task.assigned_to &&
+      requester.userId !== task.created_by
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden'
+      });
+    }
+
+    // Validate assigned user (if provided)
+    if (assignedTo !== undefined && assignedTo !== null) {
+      const userCheck = await pool.query(
+        `SELECT id FROM users WHERE id = $1 AND tenant_id = $2`,
+        [assignedTo, task.tenant_id]
+      );
+
+      if (userCheck.rows.length === 0) {
+        return res.status(400).json({
+          success: false,
+          message: 'Assigned user must belong to same tenant'
+        });
+      }
+    }
+
+    await pool.query(
+      `
+      UPDATE tasks
+      SET title = COALESCE($1, title),
+          description = COALESCE($2, description),
+          priority = COALESCE($3, priority),
+          assigned_to = $4,
+          due_date = $5,
+          status = COALESCE($6, status),
+          updated_at = NOW()
+      WHERE id = $7
+      `,
+      [
+        title,
+        description,
+        priority,
+        assignedTo ?? null,
+        dueDate ?? null,
+        status,
+        taskId
+      ]
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: 'Task updated successfully'
+    });
+
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error'
+    });
+  }
+};
