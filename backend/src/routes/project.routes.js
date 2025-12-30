@@ -5,5 +5,6 @@ const authMiddleware = require('../middleware/auth.middleware');
 const projectController = require('../controllers/project.controller');
 
 router.post('/', authMiddleware, projectController.createProject);
+router.get('/', authMiddleware, projectController.listProjects);
 
 module.exports = router;

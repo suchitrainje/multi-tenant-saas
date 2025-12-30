@@ -64,3 +64,57 @@ exports.createProject = async (req, res) => {
     });
   }
 };
+exports.listProjects = async (req, res) => {
+  try {
+    const requester = req.user;
+
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 10;
+    const offset = (page - 1) * limit;
+
+    const search = req.query.search || '';
+
+    const projectsResult = await pool.query(
+      `
+      SELECT p.id, p.name, p.description, p.status, p.created_at,
+             u.full_name AS created_by,
+             COUNT(t.id) AS task_count,
+             COUNT(CASE WHEN t.status = 'completed' THEN 1 END) AS completed_tasks
+      FROM projects p
+      LEFT JOIN users u ON p.created_by = u.id
+      LEFT JOIN tasks t ON t.project_id = p.id
+      WHERE p.tenant_id = $1
+        AND p.name ILIKE $2
+      GROUP BY p.id, u.full_name
+      ORDER BY p.created_at DESC
+      LIMIT $3 OFFSET $4
+      `,
+      [requester.tenantId, `%${search}%`, limit, offset]
+    );
+
+    const countResult = await pool.query(
+      `SELECT COUNT(*) FROM projects WHERE tenant_id = $1 AND name ILIKE $2`,
+      [requester.tenantId, `%${search}%`]
+    );
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        projects: projectsResult.rows,
+        pagination: {
+          currentPage: page,
+          totalProjects: Number(countResult.rows[0].count),
+          totalPages: Math.ceil(countResult.rows[0].count / limit),
+          limit
+        }
+      }
+    });
+
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error'
+    });
+  }
+};
