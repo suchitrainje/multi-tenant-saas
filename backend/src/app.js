@@ -10,6 +10,11 @@ app.use(cors({
 
 app.use(express.json());
 
+// 👇 THIS PART IS REQUIRED
+const authRoutes = require('./routes/auth.routes');
+app.use('/api/auth', authRoutes);
+
+// health check
 app.get('/api/health', (req, res) => {
   res.status(200).json({
     status: 'ok',
