@@ -198,3 +198,73 @@ exports.updateUser = async (req, res) => {
     });
   }
 };
+exports.deleteUser = async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const requester = req.user;
+
+    // Get target user
+    const result = await pool.query(
+      `SELECT id, tenant_id, role FROM users WHERE id = $1`,
+      [userId]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'User not found'
+      });
+    }
+
+    const targetUser = result.rows[0];
+
+    // Prevent self-delete
+    if (requester.userId === userId) {
+      return res.status(403).json({
+        success: false,
+        message: 'You cannot delete yourself'
+      });
+    }
+
+    // Tenant admin rules
+    if (requester.role === 'tenant_admin') {
+      if (targetUser.tenant_id !== requester.tenantId) {
+        return res.status(403).json({
+          success: false,
+          message: 'Unauthorized'
+        });
+      }
+
+      if (targetUser.role === 'super_admin') {
+        return res.status(403).json({
+          success: false,
+          message: 'Cannot delete super admin'
+        });
+      }
+    }
+
+    // Unassign tasks (important)
+    await pool.query(
+      `UPDATE tasks SET assigned_to = NULL WHERE assigned_to = $1`,
+      [userId]
+    );
+
+    // Delete user
+    await pool.query(
+      `DELETE FROM users WHERE id = $1`,
+      [userId]
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: 'User deleted successfully'
+    });
+
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error'
+    });
+  }
+};
