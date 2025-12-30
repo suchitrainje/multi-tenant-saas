@@ -178,3 +178,64 @@ exports.updateProject = async (req, res) => {
     });
   }
 };
+exports.deleteProject = async (req, res) => {
+  try {
+    const { projectId } = req.params;
+    const requester = req.user;
+
+    const result = await pool.query(
+      `SELECT id, tenant_id, created_by FROM projects WHERE id = $1`,
+      [projectId]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'Project not found'
+      });
+    }
+
+    const project = result.rows[0];
+
+    if (project.tenant_id !== requester.tenantId) {
+      return res.status(403).json({
+        success: false,
+        message: 'Unauthorized'
+      });
+    }
+
+    if (
+      requester.role !== 'tenant_admin' &&
+      project.created_by !== requester.userId
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden'
+      });
+    }
+
+    // Cascade delete tasks (safe)
+    await pool.query(
+      `DELETE FROM tasks WHERE project_id = $1`,
+      [projectId]
+    );
+
+    // Delete project
+    await pool.query(
+      `DELETE FROM projects WHERE id = $1`,
+      [projectId]
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: 'Project deleted successfully'
+    });
+
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error'
+    });
+  }
+};
