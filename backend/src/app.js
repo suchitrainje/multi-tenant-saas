@@ -1,6 +1,6 @@
 const express = require('express');
 const cors = require('cors');
-
+const tenantRoutes = require('./routes/tenant.routes');
 const app = express();
 
 app.use(cors({
@@ -21,5 +21,5 @@ app.get('/api/health', (req, res) => {
     database: 'connected'
   });
 });
-
+app.use('/api/tenants', tenantRoutes);
 module.exports = app;
