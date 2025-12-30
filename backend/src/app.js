@@ -1,6 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const tenantRoutes = require('./routes/tenant.routes');
+const userRoutes = require('./routes/user.routes');
 const app = express();
 
 app.use(cors({
@@ -22,4 +23,5 @@ app.get('/api/health', (req, res) => {
   });
 });
 app.use('/api/tenants', tenantRoutes);
+app.use('/api/users', userRoutes);
 module.exports = app;

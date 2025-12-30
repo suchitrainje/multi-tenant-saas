@@ -120,4 +120,92 @@ exports.updateTenant = async (req, res) => {
     });
   }
 };
+exports.listTenants = async (req, res) => {
+  try {
+    if (req.user.role !== 'super_admin') {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden'
+      });
+    }
+
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 10;
+    const offset = (page - 1) * limit;
+
+    const { status, subscription_plan } = req.query;
+
+    let whereClause = 'WHERE 1=1';
+    const values = [];
+
+    if (status) {
+      values.push(status);
+      whereClause += ` AND status = $${values.length}`;
+    }
+
+    if (subscription_plan) {
+      values.push(subscription_plan);
+      whereClause += ` AND subscription_plan = $${values.length}`;
+    }
+
+    const tenantsResult = await pool.query(
+      `SELECT * FROM tenants
+       ${whereClause}
+       ORDER BY created_at DESC
+       LIMIT $${values.length + 1}
+       OFFSET $${values.length + 2}`,
+      [...values, limit, offset]
+    );
+
+    const countResult = await pool.query(
+      `SELECT COUNT(*) FROM tenants ${whereClause}`,
+      values
+    );
+
+    const tenants = [];
+
+    for (const tenant of tenantsResult.rows) {
+      const usersCount = await pool.query(
+        `SELECT COUNT(*) FROM users WHERE tenant_id = $1`,
+        [tenant.id]
+      );
+
+      const projectsCount = await pool.query(
+        `SELECT COUNT(*) FROM projects WHERE tenant_id = $1`,
+        [tenant.id]
+      );
+
+      tenants.push({
+        id: tenant.id,
+        name: tenant.name,
+        subdomain: tenant.subdomain,
+        status: tenant.status,
+        subscription_plan: tenant.subscription_plan,
+        totalUsers: Number(usersCount.rows[0].count),
+        totalProjects: Number(projectsCount.rows[0].count),
+        createdAt: tenant.created_at
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        tenants,
+        pagination: {
+          currentPage: page,
+          totalPages: Math.ceil(countResult.rows[0].count / limit),
+          totalTenants: Number(countResult.rows[0].count),
+          limit
+        }
+      }
+    });
+
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error'
+    });
+  }
+};
 

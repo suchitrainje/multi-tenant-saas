@@ -1,0 +1,89 @@
+const pool = require('../config/db');
+const bcrypt = require('bcrypt');
+const { v4: uuidv4 } = require('uuid');
+const { logAudit } = require('../services/audit.service');
+
+exports.createUser = async (req, res) => {
+  try {
+    const { email, password, fullName, role } = req.body;
+    const requester = req.user;
+
+    if (!email || !password || !fullName || !role) {
+      return res.status(400).json({
+        success: false,
+        message: 'All fields are required'
+      });
+    }
+
+    // Only tenant_admin or super_admin
+    if (!['tenant_admin', 'super_admin'].includes(requester.role)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden'
+      });
+    }
+
+    const tenantId = requester.tenantId;
+
+    // Check tenant user limit
+    const countResult = await pool.query(
+      `SELECT COUNT(*) FROM users WHERE tenant_id = $1`,
+      [tenantId]
+    );
+
+    const tenantResult = await pool.query(
+      `SELECT max_users FROM tenants WHERE id = $1`,
+      [tenantId]
+    );
+
+    if (Number(countResult.rows[0].count) >= tenantResult.rows[0].max_users) {
+      return res.status(400).json({
+        success: false,
+        message: 'User limit reached'
+      });
+    }
+
+    // Check duplicate email
+    const existingUser = await pool.query(
+      `SELECT id FROM users WHERE tenant_id = $1 AND email = $2`,
+      [tenantId, email]
+    );
+
+    if (existingUser.rows.length > 0) {
+      return res.status(409).json({
+        success: false,
+        message: 'User already exists'
+      });
+    }
+
+    const hashedPassword = await bcrypt.hash(password, 10);
+    const userId = uuidv4();
+
+    await pool.query(
+      `INSERT INTO users
+       (id, tenant_id, email, password_hash, full_name, role, is_active)
+       VALUES ($1,$2,$3,$4,$5,$6,true)`,
+      [userId, tenantId, email, hashedPassword, fullName, role]
+    );
+
+    await logAudit({
+      tenantId,
+      userId: requester.userId,
+      action: 'CREATE_USER',
+      entityType: 'user',
+      entityId: userId
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: 'User created successfully'
+    });
+
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error'
+    });
+  }
+};
