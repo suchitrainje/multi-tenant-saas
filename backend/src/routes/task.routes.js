@@ -6,5 +6,6 @@ const taskController = require('../controllers/task.controller');
 
 router.post('/projects/:projectId/tasks', authMiddleware, taskController.createTask);
 router.get('/projects/:projectId/tasks', authMiddleware, taskController.listTasks);
+router.patch('/tasks/:taskId/status', authMiddleware, taskController.updateTaskStatus);
 
 module.exports = router;

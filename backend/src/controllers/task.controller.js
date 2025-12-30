@@ -180,3 +180,72 @@ exports.listTasks = async (req, res) => {
     });
   }
 };
+exports.updateTaskStatus = async (req, res) => {
+  try {
+    const { taskId } = req.params;
+    const { status } = req.body;
+    const requester = req.user;
+
+    const allowedStatuses = ['todo', 'in_progress', 'completed'];
+    if (!allowedStatuses.includes(status)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid status'
+      });
+    }
+
+    const taskResult = await pool.query(
+      `
+      SELECT t.id, t.assigned_to, t.project_id, p.tenant_id, p.created_by
+      FROM tasks t
+      JOIN projects p ON t.project_id = p.id
+      WHERE t.id = $1
+      `,
+      [taskId]
+    );
+
+    if (taskResult.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'Task not found'
+      });
+    }
+
+    const task = taskResult.rows[0];
+
+    if (task.tenant_id !== requester.tenantId) {
+      return res.status(403).json({
+        success: false,
+        message: 'Unauthorized'
+      });
+    }
+
+    if (
+      requester.role !== 'tenant_admin' &&
+      requester.userId !== task.assigned_to &&
+      requester.userId !== task.created_by
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden'
+      });
+    }
+
+    await pool.query(
+      `UPDATE tasks SET status = $1, updated_at = NOW() WHERE id = $2`,
+      [status, taskId]
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: 'Task status updated successfully'
+    });
+
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error'
+    });
+  }
+};
