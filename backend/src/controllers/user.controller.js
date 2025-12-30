@@ -87,3 +87,53 @@ exports.createUser = async (req, res) => {
     });
   }
 };
+exports.listUsers = async (req, res) => {
+  try {
+    const requester = req.user;
+
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 10;
+    const offset = (page - 1) * limit;
+
+    let tenantId = requester.tenantId;
+
+    // Super admin can specify tenantId
+    if (requester.role === 'super_admin' && req.query.tenantId) {
+      tenantId = req.query.tenantId;
+    }
+
+    const usersResult = await pool.query(
+      `SELECT id, email, full_name, role, is_active, created_at
+       FROM users
+       WHERE tenant_id = $1
+       ORDER BY created_at DESC
+       LIMIT $2 OFFSET $3`,
+      [tenantId, limit, offset]
+    );
+
+    const countResult = await pool.query(
+      `SELECT COUNT(*) FROM users WHERE tenant_id = $1`,
+      [tenantId]
+    );
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        users: usersResult.rows,
+        pagination: {
+          currentPage: page,
+          totalUsers: Number(countResult.rows[0].count),
+          totalPages: Math.ceil(countResult.rows[0].count / limit),
+          limit
+        }
+      }
+    });
+
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error'
+    });
+  }
+};
