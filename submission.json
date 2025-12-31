@@ -1,0 +1,36 @@
+{
+  "testCredentials": {
+    "superAdmin": {
+      "email": "superadmin@system.com",
+      "password": "Admin@123",
+      "role": "super_admin",
+      "tenantId": null
+    },
+    "tenants": [
+      {
+        "name": "Updated Company Alpha",
+        "subdomain": "testalpha",
+        "status": "active",
+        "subscriptionPlan": "free",
+        "admin": {
+          "email": "admin@testalpha.com",
+          "password": "TestPass@123",
+          "role": "tenant_admin"
+        },
+        "users": [
+          {
+            "email": "user1@testalpha.com",
+            "password": "User@123",
+            "role": "user"
+          }
+        ],
+        "projects": [
+          {
+            "name": "Project Alpha",
+            "description": "Initial demo project"
+          }
+        ]
+      }
+    ]
+  }
+}
